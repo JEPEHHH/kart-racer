@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><title>Kart Racer</title>
+<style>
+  body{margin:0;background:#1a1a2e;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;color:#eee;font-family:monospace}
+  canvas{background:#16213e;border:2px solid #0f3460;border-radius:4px}
+  #ui{margin-top:10px;display:flex;gap:20px}
+  .player{color:#00d4ff}.ai{color:#ff6b6b}.ctrl{color:#a8a8a8}
+</style>
+</head>
+<body>
+<canvas id="game" width="1280" height="480"></canvas>
+<div id="ui"><span class="player">🏎 YOU (Arrow Keys)</span><span class="ai">🤖 AI RIVAL 1</span><span class="ai">🤖 AI RIVAL 2</span><span class="ai">🤖 AI RIVAL 3</span></div>
+<script>
+const cv=document.getElementById('game'),ctx=cv.getContext('2d');
+const W=cv.width,H=cv.height;
+const TRACK_RADIUS=180,TRACK_WIDTH=80,CX=W/2,CY=H;
+const karts=[{x:CX-200,y:CY-40,speed:0.6,color:'#00d4ff',lap:0,sublap:0,name:'YOU',ai:false},
+  {x:CX+200,y:CY-40,speed:0.55,color:'#ff6b6b',lap:0,name:'RIVAL 1',ai:true},
+  {x:CX-100,y:CY+50,speed:0.5,color:'#ffd93d',lap:0,name:'RIVAL 2',ai:true},
+  {x:CX+100,y:CY+50,speed:0.52,color:'#6c5ce7',lap:0,name:'RIVAL 3',ai:true}];
+const keys={};
+window.addEventListener('keydown',e=>keys[e.key]=true);
+window.addEventListener('keyup',e=>keys[e.key]=false);
+let frame=0,lapTimes={};
+function angle(x,y){return Math.atan2(y-CY,x-CX)}
+function dist(x,y){return Math.hypot(x-CX,y-CY)}
+function trackPos(x,y){
+  const a=angle(x,y),d=dist(x,y);
+  const ideal=TRACK_RADIUS;
+  const off=d-ideal;
+  const side=off>0?1:-1;
+  return {a,angle:a,off,side,dist_norm:Math.abs(off)/TRACK_WIDTH};
+}
+let lastAngles=karts.map(()=>null);
+function update(dt){
+  frame++;
+  karts.forEach((k,i)=>{
+    if(k.ai){
+      const t=trackPos(k.x,k.y);
+      const targetAngle=t.angle+Math.PI/2;
+      const diff=targetAngle-(k.angle||0);
+      k.angle=(k.angle||0)+Math.sign(diff)*Math.min(Math.abs(diff),0.04);
+      const throttle=0.4+0.2*Math.sin(frame*0.01+i);
+      k.speed+=throttle*0.002;
+      k.speed=Math.max(0.2,Math.min(0.7,k.speed));
+    } else {
+      if(keys['ArrowUp']){k.speed=Math.min(0.7,k.speed+0.005)}
+      if(keys['ArrowDown']){k.speed=Math.max(0.2,k.speed-0.005)}
+      if(keys['ArrowLeft']){k.angle-=(k.angle||0)-0.05}
+      if(keys['ArrowRight']){k.angle+=(k.angle||0)+0.05}
+    }
+    const speed=k.speed;
+    const a=k.angle||0;
+    const nx=k.x+Math.cos(a)*speed*3;
+    const ny=k.y+Math.sin(a)*speed*3;
+    const d=dist(nx,ny);
+    if(d>TRACK_RADIUS+TRACK_WIDTH/2||d<TRACK_RADIUS-TRACK_WIDTH/2){
+      k.speed*=0.5;
+    }
+    k.x=nx;k.y=ny;
+    const pos=trackPos(k.x,k.y);
+    if(lastAngles[i]&&pos.angle-lastAngles[i]>Math.PI) k.lap++;
+    lastAngles[i]=pos.angle;
+  });
+}
+function draw(){
+  ctx.fillStyle='#1a1a2e';ctx.fillRect(0,0,W,H);
+  // Grass
+  ctx.fillStyle='#2d5a27';ctx.beginPath();ctx.arc(CX,CY,TRACK_RADIUS+TRACK_WIDTH/2+20,0,Math.PI*2);ctx.fill();
+  // Track outer
+  ctx.strokeStyle='#555';ctx.lineWidth=TRACK_WIDTH+8;
+  ctx.beginPath();ctx.arc(CX,CY,TRACK_RADIUS+TRACK_WIDTH/2,0,Math.PI*2);ctx.stroke();
+  // Track inner
+  ctx.strokeStyle='#555';ctx.lineWidth=TRACK_WIDTH+8;
+  ctx.beginPath();ctx.arc(CX,CY,TRACK_RADIUS-TRACK_WIDTH/2,0,Math.PI*2);ctx.stroke();
+  // Track surface
+  ctx.fillStyle='#3a3a4a';
+  ctx.beginPath();ctx.arc(CX,CY,TRACK_RADIUS+TRACK_WIDTH/2,0,Math.PI*2);ctx.arc(CX,CY,TRACK_RADIUS-TRACK_WIDTH/2,0,Math.PI*2,true);ctx.fill();
+  // Track lines
+  ctx.strokeStyle='#ffcc00';ctx.lineWidth=2;ctx.setLineDash([10,10]);
+  ctx.beginPath();ctx.arc(CX,CY,TRACK_RADIUS,0,Math.PI*2);ctx.stroke();
+  ctx.setLineDash([]);
+  // Start line
+  ctx.strokeStyle='#fff';ctx.lineWidth=3;
+  ctx.beginPath();ctx.moveTo(CX,CY-TRACK_RADIUS);ctx.lineTo(CX,CY-TRACK_RADIUS+40);ctx.stroke();
+  // Karts
+  karts.forEach(k=>{
+    ctx.save();
+    ctx.translate(k.x,k.y);
+    ctx.rotate(k.angle||0);
+    ctx.fillStyle=k.color;
+    ctx.fillRect(-12,-6,24,12);
+    ctx.fillStyle='#fff';ctx.fillRect(-2,-6,4,12);
+    ctx.restore();
+    ctx.fillStyle=k.color;ctx.font='11px monospace';ctx.fillText(k.name,k.x-20,k.y-16);
+    ctx.fillStyle='#fff';ctx.font='10px monospace';ctx.fillText('Lap '+k.lap,k.x-15,k.y+20);
+  });
+  // HUD
+  ctx.fillStyle='#000';ctx.fillRect(0,0,W,30);
+  ctx.fillStyle='#0f3460';ctx.font='13px monospace';
+  ctx.fillText('🏁 KART RACER — '+(frame*0.016).toFixed(1)+'s',10,20);
+  ctx.fillText('🏎 You: Lap '+karts[0].lap+' | Rival1: '+karts[1].lap+' | Rival2: '+karts[2].lap+' | Rival3: '+karts[3].lap,10,38);
+}
+let lastShot=0;
+function screenshot(name){
+  cv.toBlob(b=>{const u=URL.createObjectURL(b);fetch(u).then(r=>r.blob()).then(b=>{const fs=require('fs');fs.writeFileSync('/tmp/kart-racer/screenshots/'+name,b);})},{type:'image/png'});
+}
+// Simulate a few seconds then capture
+setInterval(()=>{update(16);draw();if(frame%60===0)screenshot('frame_'+Math.floor(frame/60)+'.png')},16);
+</script></body></html>
